@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Календарный калькулятор</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#142d40;background:#f3f6f7;font:16px/1.45 "Segoe UI",Arial,sans-serif}
+main{width:min(1040px,94%);margin:28px auto}header,nav,.line{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+small,b,label{font-weight:600}small{color:#176757;letter-spacing:1.6px;font-size:12px}
+h1{font-size:clamp(23px,3vw,34px);line-height:1.18;margin:5px 0 24px;letter-spacing:-.7px}h2{font-size:17px;margin:0 0 12px}
+section{padding:22px;background:white;border:1px solid #d5dfe2;border-radius:14px;min-width:0}
+button,input,select{font:inherit;border:1px solid #b8c6ce;background:white;color:#19354b;border-radius:8px;padding:10px 13px;min-width:0}
+button{cursor:pointer;font-size:15px;font-weight:600}button:hover{border-color:#116150;background:#edfaf6}
+.primary{color:white;background:#116655;border-color:#116655}.primary:hover{background:#0b4d40}
+nav{margin-bottom:16px;justify-content:flex-start}#state{margin-left:auto;color:#315d54;font-size:14px}
+.grid{display:grid;grid-template-columns:1fr 1.15fr;gap:16px}
+input,select{display:block;width:100%;margin-top:5px;font-weight:400}label{display:block;font-size:15px;margin-bottom:16px}
+.line label{flex:1;min-width:150px}#go{width:100%;margin:4px 0 15px}
+#answer{font-size:21px;font-weight:600;color:#116655;white-space:pre-line;overflow-wrap:anywhere}#answer.bad{color:#b04327}
+pre{margin:8px 0 0;white-space:pre-wrap;overflow-wrap:anywhere;font:14px/1.45 Consolas,monospace}
+#route{color:#176757;font:600 14px/1.4 Consolas,monospace;overflow-wrap:anywhere}
+#request{padding:9px 12px;background:#eff4f6;border-radius:6px;margin-bottom:13px}
+#code{font-weight:700;color:#116655}#code.bad{color:#b04327}
+footer,a{color:#526a76;font-size:14px}footer{margin-top:14px}
+#list{display:grid;grid-template-columns:1fr 1fr;gap:5px 12px;font-size:14px}#list div{padding:5px;background:#eff7f3;border-radius:5px}#list .fail{background:#ffe5da}
+@media(max-width:780px){.grid,#list{grid-template-columns:1fr}#state{margin:0}section{padding:15px}main{margin:15px auto}}
+</style>
+<main>
+<header><div><small>ПРОГРАММИРОВАНИЕ　 /　 C++17</small><h1>Календарный калькулятор</h1></div><a href="/api.html">Консоль REST API ↗</a></header>
+<nav><button id="user">Войти как user1</button><button id="admin">Войти как admin1</button><button id="out">Выйти</button><span id="state">Выберите учебную роль</span></nav>
+<div class="grid">
+<section>
+<label>Операция<select id="op"><option value="interval">Интервал между датами</option><option value="age">Возраст на дату</option><option value="add_days">Прибавить дни</option></select></label>
+<div class="line"><label><span id="first">Начальная дата</span><input id="a" type="date" min="0001-01-01" max="9999-12-31" value="2024-01-31"></label>
+<label><span id="second">Конечная дата</span><input id="b" type="date" value="2024-03-01"><input id="n" type="number" value="1" min="0" style="display:none"></label></div>
+<button class="primary" id="go">Рассчитать</button>
+<h2>Результат</h2><div id="answer" aria-live="polite">Войдите как user1 и нажмите «Рассчитать».</div>
+</section>
+<section><h2>Запрос и ответ сервера</h2><div id="route">POST /api/v1.1/works/calc-individual</div>
+<pre id="request"></pre><div id="code"></div><pre id="reply"></pre><div id="list"></div></section>
+</div>
+<footer class="line"><span>Учебная сессия действует 5 минут</span><nav><button id="historyBtn">История</button><button id="test">20 тестов календаря</button><button id="base">Тесты сервера</button></nav></footer>
+</main>
+<script>
+const $=id=>document.getElementById(id),pretty=x=>JSON.stringify(x,null,2);
+let token="";
+const calc="/works/calc-individual";
+function data(){
+ const op=$("op").value, start=$("a").value;
+ return op==="add_days"?{op,start,days:$("n").valueAsNumber}:{op,start,end:$("b").value};
+}
+function preview(){
+ $("route").textContent="POST /api/v1.1"+calc;$("request").textContent=pretty(data());
+ for(let k of ["code","reply","answer","list"]) $(k).textContent="";
+}
+$("op").onchange=()=>{
+ const age=$("op").value==="age",add=$("op").value==="add_days";
+ $("first").textContent=age?"Дата рождения":"Начальная дата";
+ $("second").textContent=add?"Число дней":age?"Дата расчёта":"Конечная дата";
+ $("a").value=age?"2008-07-13":add?"2024-02-28":"2024-01-31";
+ $("b").value=age?"2026-07-14":"2024-03-01";$("n").value=1;
+ $("n").style.display=add?"block":"none";$("b").style.display=add?"none":"block";preview();
+};
+for(const id of ["a","b","n"])$(id).oninput=preview;
+$("request").textContent=pretty(data());
+async function call(path,body){
+ const method=body?"POST":"GET",url="/api/v1.1"+path,login=path==="/auth/login";
+ $("route").textContent=method+" "+url;$("request").textContent=login?"Вход • "+body.username:body?pretty(body):"Без тела запроса";
+ $("list").textContent=$("reply").textContent=$("code").textContent="";
+ $("answer").className=$("code").className="";$("answer").textContent="Запрос…";
+ try{
+  const headers={"Content-Type":"application/json"};
+  if(token&&!login) headers.Authorization="Bearer "+token;
+  const r=await fetch(url,{headers,method,body:JSON.stringify(body)}),v=await r.json();
+  $("code").textContent="HTTP "+r.status+" "+r.statusText;
+  if(r.status===401){token="";$("state").textContent="Войдите заново"}
+  if(!r.ok){
+   $("reply").textContent=pretty(v);
+   throw Error(({401:"Войдите в систему заново",403:"Для тестов войдите как admin1"})[r.status]||v.error);
+  }
+  let msg;
+  if(login){token=v.token;$("state").textContent="Выполнен вход • "+body.username;msg="Можно выполнять расчёты";delete v.token}
+  else if(path==="/auth/logout"){token="";$("state").textContent="Сеанс завершён";msg="Вы вышли из системы"}
+  else if(path===calc)msg=v.date?"Дата • "+v.date.split("-").reverse().join("."):"Лет "+v.years+"   ·   Месяцев "+v.months+"   ·   Дней "+v.days+"\nВсего дней "+v.total_days;
+  else if(Array.isArray(v))msg="Записей в ответе • "+v.length;
+  else{
+   msg="Пройдено "+v.passed+" из "+v.total_tests;
+   for(const t of v.tests||v.test_cases){let el=document.createElement("div");el.textContent=(t.status==="PASSED"?"✓ ":"× ")+t.name;if(t.status!=="PASSED")el.className="fail";$("list").appendChild(el)}
+   delete v.tests;delete v.test_cases;
+  }
+  $("answer").textContent=msg;$("reply").textContent=pretty(v);
+ }catch(e){$("answer").className=$("code").className="bad";$("answer").textContent=e.message}
+}
+for(const role of ["user","admin"])$(role).onclick=()=>call("/auth/login",{username:role+"1",password:role+"1"});
+$("go").onclick=()=>call(calc,data());$("out").onclick=()=>call("/auth/logout",{});
+$("historyBtn").onclick=()=>call("/works/history-individual?limit=5");
+$("test").onclick=()=>call("/admin/run-tests-individual");$("base").onclick=()=>call("/admin/run-tests");
+</script></html>

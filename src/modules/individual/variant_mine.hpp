@@ -1,8 +1,6 @@
 #pragma once
 #include <algorithm>
 #include <iomanip>
-#include <map>
-#include <regex>
 #include <sstream>
 #include <string>
 
@@ -34,7 +32,7 @@ inline bool valid(Date a) {
 }
 
 inline int dayNumber(Date a) {
-    int y = a.y - 1;
+    int y = a.y - 1;  // Число завершённых лет
     int n = 365*y + y/4 - y/100 + y/400 + a.d;
     for (int m = 1; m < a.m; ++m)
         n += daysInMonth(m, a.y);
@@ -62,43 +60,62 @@ inline Date addDays(Date a, int n) {
     return a;
 }
 
-// Дата в кавычках. Проверка календарных границ выполняется отдельно.
-inline Date readDate(const string& s) {
-    static const regex form(R"re("[0-9]{4}-[0-9]{2}-[0-9]{2}")re");
-    if (!regex_match(s, form)) return {};
-    return {stoi(s.substr(9,2)), stoi(s.substr(6,2)), stoi(s.substr(1,4))};
+// Дата без кавычек, например 2024-01-31.
+inline Date readDate(string s) {
+    if (s.size() != 10 || s[4] != '-' || s[7] != '-') return {};
+    for (int i = 0; i < 10; i++) {
+        if (i == 4 || i == 7) continue;
+        if (s[i] < '0' || s[i] > '9') return {};
+    }
+    Date a;
+    a.y = stoi(s.substr(0, 4));
+    a.m = stoi(s.substr(5, 2));
+    a.d = stoi(s.substr(8, 2));
+    return a;
 }
 
-// Плоский объект из трёх полей в любом порядке.
-inline Input parse(const string& body) {
+// Читаем три поля в любом порядке.
+inline Input parse(string body) {
     if (body.size() > 256) return {};
-    static const regex pairRx(
-        R"re([ \r\n\t]*"([a-z]+)"[ \r\n\t]*:[ \r\n\t]*)re"
-        R"re(("[a-z0-9_-]+"|0|[1-9][0-9]{0,6})[ \r\n\t]*([,}]))re");
-    size_t i = body.find_first_not_of(" \r\n\t");
-    if (i == string::npos || body[i] != '{') return {};
-    ++i;
-    map<string,string> f;
-    for (int j = 0; j < 3; ++j) {
-        smatch m;
-        if (!regex_search(body.begin()+i, body.end(), m, pairRx,
-                          regex_constants::match_continuous)) return {};
-        if (m[3] != (j == 2 ? "}" : ",")) return {};
-        if (!f.emplace(m[1].str(), m[2].str()).second) return {};
-        i += m.length();
-    }
-    if (body.find_first_not_of(" \r\n\t", i) != string::npos) return {};
-
+    if (body.find_first_of("\v\f") != string::npos) return {};
+    istringstream in(body);
     Input x;
-    x.a = readDate(f["start"]);
-    if (f["op"] == "\"add_days\"") {
-        if (!f.count("days") || f["days"][0] == '"') return {};
-        x.op = "add_days";
-        x.days = stoi(f["days"]);
+    string start, end, days;
+    char c;
+    if (!(in >> c) || c != '{') return {};
+    for (int i = 0; i < 3; i++) {
+        string key, val;
+        if (!(in >> c) || c != '"') return {};
+        getline(in, key, '"');
+        if (!(in >> c) || c != ':') return {};
+        if (key == "days" && days.empty()) {
+            in >> ws;
+            while (in.peek() >= '0' && in.peek() <= '9')
+                days += char(in.get());
+            if (days.empty() || days.size() > 7) return {};
+            if (days.size() > 1 && days[0] == '0') return {};
+            x.days = stoi(days);
+        } else {
+            if (!(in >> c) || c != '"') return {};
+            getline(in, val, '"');
+            if (val.empty()) return {};
+            if (key == "op" && x.op.empty()) x.op = val;
+            else if (key == "start" && start.empty()) start = val;
+            else if (key == "end" && end.empty()) end = val;
+            else return {};
+        }
+        if (!(in >> c)) return {};
+        if (i < 2 && c != ',') return {};
+        if (i == 2 && c != '}') return {};
+    }
+    if (in >> c) return {};
+    x.a = readDate(start);
+    if (x.op == "add_days") {
+        if (days.empty()) return {};
     } else {
-        if (f["op"] == "\"interval\"") x.op = "interval";
-        if (f["op"] == "\"age\"") x.op = "age";
-        x.b = readDate(f["end"]);
+        if (x.op != "age" && x.op != "interval") return {};
+        if (end.empty()) return {};
+        x.b = readDate(end);
     }
     return x;
 }
@@ -125,6 +142,7 @@ inline Output calculate(const Input& x) {
         return out;
     }
     int m = 12*(x.b.y - x.a.y) + x.b.m - x.a.m;
+    // Если месяц ещё не прошёл целиком, убираем его.
     Date t = addMonths(x.a, m);
     if (dayNumber(t) > dayNumber(x.b)) {
         --m;

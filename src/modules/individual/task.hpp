@@ -48,7 +48,9 @@ namespace Individual {
             int limit = MAX_HISTORY_LIMIT;
             if (req.has_param("limit")) {
                 string n = req.get_param_value("limit");
-                if (!regex_match(n, regex("[1-9][0-9]?")) || stoi(n) > limit) {
+                if (n.empty() || n.size() > 2 || n[0] == '0' ||
+                    n.find_first_not_of("0123456789") != string::npos ||
+                    stoi(n) > limit) {
                     res.status = 400;
                     return;
                 }
